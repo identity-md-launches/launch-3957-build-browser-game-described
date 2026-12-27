@@ -96,7 +96,7 @@ function carveHead(shape: Shape, index: number, cell: number, seed: number): THR
 }
 
 export function buildHeads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THREE.Texture): Heads {
-  const cell = kit.quality === 'low' ? 0.18 : 0.135;
+  const cell = kit.quality === 'low' ? 0.18 : kit.quality === 'medium' ? 0.155 : 0.135;
   const list: Head[] = [];
   const stones: THREE.Mesh[] = [];
   const materials: THREE.MeshStandardMaterial[] = [];

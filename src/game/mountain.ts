@@ -22,8 +22,8 @@ const ridge = (x: number): number => {
 };
 
 function rockFace(quality: Kit['quality']): THREE.BufferGeometry {
-  const columns = quality === 'low' ? 190 : 340;
-  const rows = quality === 'low' ? 46 : 84;
+  const columns = quality === 'low' ? 190 : quality === 'medium' ? 270 : 340;
+  const rows = quality === 'low' ? 46 : quality === 'medium' ? 66 : 84;
   const width = 130;
   const position: number[] = [];
   const uv: number[] = [];

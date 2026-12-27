@@ -1,7 +1,7 @@
 # Rushmore Remix: design and validation
 
-Mount Rushmore as a drum machine, drawn in 3D by the Tokies kit. This file describes what stage 2
-implements in `src/game`, and what was checked. The kit's own screens (title, pause, settings, controls,
+Mount Rushmore as a drum machine, drawn in 3D by the Tokies kit. This file describes the finished game
+(stage 3) as implemented in `src/game`, and what was checked. The kit's own screens (title, pause, settings, controls,
 end) are styled by `src/platform/shell.css`, which is protected and is not the game's to change.
 
 ## Overview
@@ -82,6 +82,32 @@ Behind the menus the scene stands beside the panel, or above it on an upright ph
 
 Depth is real: one shadow-casting sun, an environment made in code, fog and shading carved into vertex
 colors. Bloom applies at medium and high quality. Labels are flat plates with no shadow.
+
+### Quality and frame budget
+
+| Setting | Heads (carve cell) | Rock face (columns x rows) | Rubble, trees | Shadows | Post |
+| --- | --- | --- | --- | --- | --- |
+| low | 0.18 | 190 x 46 | 170, half the trees | off | none |
+| medium | 0.155 | 270 x 66 | 330, all | 1024 map | bloom, no MSAA |
+| high | 0.135 | 340 x 84 | 330, all | 2048 map | bloom, 4x MSAA |
+
+At high, the kit reports about 565,000 triangles a frame (the shadow pass included) in 69 to 71 draw calls.
+Trees, rubble, pads and lamps are instanced; the mouths open by morph target, on the GPU. Render targets are
+sized from `renderer.getDrawingBufferSize()`; the kit sets the pixel ratio.
+
+## Sound
+
+Everything is made in `sound.ts` from oscillators, filtered noise and a convolver built in code, through one
+compressor into `kit.audio.out`.
+
+| Layer | What | Follows |
+| --- | --- | --- |
+| Bed | Wind over the rock, always; a low open chord on the bass note | The chord opens with how full the bar is, and brightens at night |
+| Loop | Kick, snare, hi-hat and bass, each with a sung vowel, scheduled ahead on the audio clock | The pads and the sun |
+| Hand | The same voices, played at once when a head is pressed | Press, or the four sound keys and buttons |
+| Effects | Pad on and off, sun grab and notches every 5 BPM, sign wipe, a chord for each filled beat, a rising arpeggio for a whole bar, a falling one for the bow, a thump and crackle per firework in its head's voice | The events named |
+
+Behind the title the loop is silent; after a bow it plays on under the end screen and fades over five seconds.
 
 ## Shapes
 
