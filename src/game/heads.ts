@@ -19,7 +19,11 @@ export interface Heads {
   readonly list: readonly Head[];
   /** The head sings: its mouth opens at once and closes in its own time. */
   sing(index: number, strength: number): void;
-  update(dt: number, time: number, chosen: number, night: number, calm: boolean): void;
+  /** A mote from a pad has reached this head: its rock warms for a moment. */
+  touch(index: number): void;
+  /** All four lean out over the pads and stand up again, one after another. */
+  bow(): void;
+  update(dt: number, time: number, chosen: number, night: number, calm: boolean, sway: number): void;
 }
 
 // Where each stands and which way it looks, close to the real grouping: Washington forward and proud,
@@ -101,6 +105,8 @@ export function buildHeads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: TH
   const rings: Array<{ mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; age: number }> = [];
   const open = [0, 0, 0, 0];
   const hold = [0, 0, 0, 0];
+  let bowing = 9;
+  const warm = [0, 0, 0, 0];
   const ringShape = new THREE.PlaneGeometry(2, 2);
 
   VOICES.forEach((voice, index) => {
@@ -143,7 +149,10 @@ export function buildHeads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: TH
       hold[index] = HOLD[index];
       rings[index].age = 0;
     },
-    update(dt, time, chosen, night, calm) {
+    touch(index) { warm[index] = 1; },
+    bow() { bowing = 0; },
+    update(dt, time, chosen, night, calm, sway) {
+      bowing = Math.min(9, bowing + dt);
       for (let i = 0; i < list.length; i += 1) {
         hold[i] -= dt;
         if (hold[i] <= 0) open[i] = Math.max(0, open[i] - dt / (HOLD[i] * 0.9 + 0.05));
@@ -153,10 +162,14 @@ export function buildHeads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: TH
         const now = shape ? shape[0] : 0;
         throats[i].scale.y = Math.max(0.001, now * 0.42);
         lamps[i].intensity = now * (26 + night * 22);
-        const wanted = (chosen === i ? 0.085 + (calm ? 0 : Math.sin(time * 5) * 0.02) : 0) + now * 0.05;
+        warm[i] = Math.max(0, warm[i] - dt * 3);
+        const wanted = warm[i] * 0.12 + (chosen === i ? 0.085 + (calm ? 0 : Math.sin(time * 5) * 0.02) : 0) + now * 0.05;
         materials[i].emissiveIntensity += (wanted - materials[i].emissiveIntensity) * Math.min(1, dt * 14);
         // The whole head leans into the note a little.
-        list[i].group.rotation.x = PLACES[i].lean - (calm ? 0 : now * 0.028);
+        const nod = clamp((bowing - i * 0.14) / 1.9, 0, 1);
+        list[i].group.rotation.x = PLACES[i].lean - (calm ? 0 : now * 0.034) + (calm ? 0 : Math.sin(nod * Math.PI) ** 2 * 0.2);
+        // In a whole bar they rock together, neighbors against each other.
+        list[i].group.rotation.z = calm ? 0 : sway * (i % 2 === 0 ? 1 : -1) * 0.032;
         const ring = rings[i];
         ring.age = Math.min(1, ring.age + dt * 2.6);
         ring.mesh.visible = ring.age < 1;

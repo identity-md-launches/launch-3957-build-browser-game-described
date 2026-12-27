@@ -23,5 +23,8 @@ export const VOICES: readonly Voice[] = [
   { name: 'Lincoln', sound: 'Bass', color: 0x6f8bff, css: '#a9b9ff', action: 'use', key: 'E', button: 'X' },
 ];
 
+/** Where the heads stand, left to right, in the scene. */
+export const HEAD_X: readonly number[] = [-12.9, -4.3, 4.3, 12.9];
+
 export const ROWS = 4;
 export const STEPS = 16;

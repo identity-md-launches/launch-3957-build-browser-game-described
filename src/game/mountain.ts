@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kit } from '../platform/kit/types';
 import { clamp, dice, fbm, mix, noise3, smooth } from './noise';
+import { HEAD_X } from './voices';
 import { earth, needles, type Surface } from './textures';
 
 /** How far down its own slope the terrace of pads reaches, before stretching. */
@@ -11,14 +12,14 @@ export const SLOPE = 0.62;
 export interface Mountain {
   /** Moves the ground in front to the foot of the terrace. */
   setFoot(y: number, z: number): void;
-  update(time: number, calm: boolean): void;
+  /** `kick` is how hard Washington is singing, 0 to 1: the pines jump to it. */
+  update(time: number, calm: boolean, kick: number): void;
 }
 
 const ridge = (x: number): number => {
   const shoulder = smooth(17, 46, Math.abs(x + 1));
   return mix(11.0, 5.4, shoulder) + fbm(x * 0.17, 4, 1, 4) * 2.6 + fbm(x * 0.9, 9, 2, 2) * 0.5;
 };
-const HEAD_X = [-12.9, -4.3, 4.3, 12.9];
 
 function rockFace(quality: Kit['quality']): THREE.BufferGeometry {
   const columns = quality === 'low' ? 190 : 340;
@@ -188,6 +189,7 @@ export function buildMountain(kit: Kit, scene: THREE.Scene, rock: Surface): Moun
   treeWood.bump.repeat.set(3, 3);
   const treeMaterial = new THREE.MeshStandardMaterial({ map: treeWood.map, bumpMap: treeWood.bump, bumpScale: 2, color: 0x9fb598, roughness: 0.95, side: THREE.DoubleSide });
   const treeShape = pine();
+  const woods: THREE.InstancedMesh[] = [];
   const plant = (parent: THREE.Object3D, count: number, place: (i: number) => { x: number; y: number; z: number; size: number }): THREE.InstancedMesh => {
     const trees = new THREE.InstancedMesh(treeShape, treeMaterial, count);
     for (let i = 0; i < count; i += 1) {
@@ -203,13 +205,14 @@ export function buildMountain(kit: Kit, scene: THREE.Scene, rock: Surface): Moun
     trees.castShadow = true;
     trees.receiveShadow = true;
     parent.add(trees);
+    woods.push(trees);
     return trees;
   };
   const many = kit.quality === 'low' ? 0.5 : 1;
   const sideways = (low: number, high: number): number => (random() < 0.5 ? -1 : 1) * (low + Math.pow(random(), 0.8) * (high - low));
   plant(scene, Math.floor(70 * many), () => { const x = sideways(22, 58); return { x, y: -0.4, z: 2 + random() * 3, size: 1 + random() * 0.9 }; });
   plant(front, Math.floor(90 * many), () => { const x = sideways(20.5, 62); const z = random() * 9; return { x, y: 1.6 - z * 0.25, z, size: 1.1 + random() * 1.1 }; });
-plant(front, Math.floor(40 * many), () => { const z = 9 + random() * 16; return { x: sideways(21, 62), y: -0.5 - z * 0.1, z, size: 0.8 + random() * 0.8 }; });
+  plant(front, Math.floor(40 * many), () => { const z = 9 + random() * 16; return { x: sideways(21, 62), y: -0.5 - z * 0.1, z, size: 0.8 + random() * 0.8 }; });
 
   plant(front, Math.floor(60 * many), () => { const z = 30 + random() * 60; return { x: (random() - 0.5) * 150, y: -0.6 - z * 0.1, z, size: 0.75 + random() * 0.6 }; });
 
@@ -223,7 +226,8 @@ plant(front, Math.floor(40 * many), () => { const z = 9 + random() * 16; return 
       slope.rotation.set(Math.atan2(top.z - z, top.y - y), 0, 0);
       slope.scale.set(1, length, 1);
     },
-    update(time, calm) {
+    update(time, calm, kick) {
+      for (const trees of woods) trees.scale.y = calm ? 1 : 1 + kick * 0.045;
       if (calm) return;
       treeMaterial.bumpScale = 2 + Math.sin(time * 0.6) * 0.2;
     },

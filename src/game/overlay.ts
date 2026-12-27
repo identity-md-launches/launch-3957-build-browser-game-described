@@ -15,6 +15,10 @@ export interface OverlayState {
   controls: Controls;
   /** Where the names go: the middle of each, under the chins. */
   names: Spot[];
+  /** The sun's way across the sky, slow end first. */
+  path: Spot[];
+  /** The top of the row of step lamps: the names stay above it. */
+  lampLine: number;
   /** How loudly each head is singing now, 0 to 1. */
   voice: readonly number[];
   bpm: number;
@@ -43,7 +47,8 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const free = layout.free;
   const phone = layout.shape !== 'wide';
-  const size = phone ? 12 : 14;
+  // One size for everything drawn here: larger on a large screen, never under 12.
+  const size = phone ? 12 : clamp(Math.round(layout.height / 58), 14, 19);
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.lineJoin = 'round';
@@ -53,7 +58,7 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
   state.names.forEach((spot, i) => {
     const voice = VOICES[i];
     const hint = state.device === 'keyboard' ? voice.key : state.device === 'gamepad' ? voice.button : '';
-    const wide = !phone && gap > 150;
+    const wide = !phone && gap > size * 11;
     ctx.font = `600 ${size}px ${FACE}`;
     const nameWidth = ctx.measureText(voice.name).width;
     ctx.font = `700 ${size}px ${FACE}`;
@@ -64,7 +69,7 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
     const w = Math.min(inner + space * 2, gap - 2);
     const h = wide ? size + 12 : size * 2 + 10;
     const x = clamp(spot.x - w / 2, free.left + 2, free.right - w - 2);
-    const y = clamp(spot.y - h / 2, free.top + 2, free.bottom - h - 2);
+    const y = clamp(Math.min(spot.y - h / 2, state.lampLine - h), free.top + 2, free.bottom - h - 2);
     ctx.fillStyle = 'rgba(24, 18, 22, 0.8)';
     pill(ctx, x, y, w, h, 7);
     ctx.fill();
@@ -94,9 +99,21 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
     }
   });
 
-  // The sun's path and the tempo.
+  // The sun's path, a row of dots that shows it can be slid, and the tempo.
   const sun = board.sun;
   const onSun = controls.choice.kind === 'sun';
+  ctx.fillStyle = INK;
+  ctx.strokeStyle = 'rgba(24, 18, 22, 0.55)';
+  ctx.lineWidth = 1;
+  state.path.forEach((spot, i) => {
+    if (Math.hypot(spot.x - sun.x, spot.y - sun.y) < sun.w * 1.9) return;
+    ctx.globalAlpha = onSun ? 1 : 0.6;
+    ctx.beginPath();
+    ctx.arc(spot.x, spot.y, (i % 11 === 0 ? 3 : 1.6) + (onSun ? 0.8 : 0), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
   ctx.font = `700 ${size}px ${FACE}`;
   const words = onSun ? `Slow  ${state.bpm} BPM  Fast` : `${state.bpm} BPM`;
   const w = ctx.measureText(words).width + 18;
@@ -142,12 +159,12 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
         ctx.fillStyle = 'rgba(253, 243, 223, 0.9)';
         ctx.fillRect(spot.x - spot.w, spot.y + spot.h - 4, spot.w * 2 * controls.held, 4);
       } else {
-        const note = 'Hold Press';
-        ctx.font = `700 ${phone ? 12 : 14}px ${FACE}`;
+        const note = state.device === 'touch' ? 'Hold Press' : state.device === 'gamepad' ? 'Hold right trigger' : 'Hold click or F';
+        ctx.font = `700 ${size}px ${FACE}`;
         const nw = ctx.measureText(note).width + 14;
         const inward = spot.x < (free.left + free.right) / 2 ? spot.x + spot.w + 8 : spot.x - spot.w - 8 - nw;
         ctx.fillStyle = 'rgba(24, 18, 22, 0.86)';
-        pill(ctx, inward, spot.y - 11, nw, 22, 6);
+        pill(ctx, inward, spot.y - size / 2 - 4, nw, size + 8, 6);
         ctx.fill();
         ctx.fillStyle = INK;
         ctx.fillText(note, inward + 7, spot.y + 0.5);

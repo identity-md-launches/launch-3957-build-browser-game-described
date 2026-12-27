@@ -32,15 +32,20 @@ export interface PadsState {
   chosenStep: number;
   chosenSign: number;
   calm: boolean;
+  time: number;
 }
 
 export interface Pads {
   /** Middle of a pad's face in the world, and half its size along the screen. */
   place(row: number, step: number, out: THREE.Vector3): THREE.Vector3;
   signPlace(index: number, out: THREE.Vector3): THREE.Vector3;
+  /** The lamp over a step. */
+  lampPlace(step: number, out: THREE.Vector3): THREE.Vector3;
   readonly half: { x: number; y: number };
   /** A pad was pressed: it dips. */
   tap(row: number, step: number): void;
+  /** Light runs along the steps from one to another: a beat, or the bar, has been filled. */
+  cheer(from: number, to: number): void;
   update(dt: number, state: PadsState): void;
 }
 
@@ -89,6 +94,8 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
   const rowColor = VOICES.map((voice) => new THREE.Color(voice.color));
   const dip = new Float32Array(total);
   const ring = new Float32Array(total);
+  /** Seconds since the light reached each step in a cheer; below zero it is still on its way. */
+  const cheer = new Float32Array(STEPS).fill(9);
   const put = new THREE.Object3D();
   const tint = new THREE.Color();
   let stretch = 1;
@@ -100,6 +107,8 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
     half,
     place(row, step, out) { return group.localToWorld(out.set(stepX(step), rowY(row), 0.75)); },
     signPlace(index, out) { return group.localToWorld(out.set(SIGNS[index].x, signY(), 0.6)); },
+    lampPlace(step, out) { return group.localToWorld(out.set(stepX(step), -HEAD_ROOM * 0.48, 0.3)); },
+    cheer(from, to) { for (let step = from; step <= to; step += 1) cheer[step] = -(step - from) * 0.045; },
     tap(row, step) { dip[row * STEPS + step] = 1; },
     update(dt, state) {
       stretch = state.stretch;
@@ -107,6 +116,8 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
       const length = HEAD_ROOM + ROWS * PITCH * stretch + 0.35;
       slab.position.set(0, -length / 2, -0.62);
       slab.scale.y = length;
+      const joy = (step: number): number => (cheer[step] < 0 || cheer[step] > 0.6 ? 0 : 1 - cheer[step] / 0.6);
+      for (let step = 0; step < STEPS; step += 1) cheer[step] = Math.min(9, cheer[step] + dt);
       for (let row = 0; row < ROWS; row += 1) {
         const y = rowY(row);
         const singing = state.step >= 0 && state.pattern.has(row, state.step) ? 1 - state.phase : 0;
@@ -120,7 +131,7 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
           dip[at] = Math.max(0, dip[at] - dt * 6);
           if (here && on) ring[at] = 1 - state.phase * 0.4; else ring[at] = Math.max(0, ring[at] - dt * 6);
           const chosen = state.chosenRow === row && state.chosenStep === step;
-          const lift = 0.32 + (state.calm ? 0 : ring[at] * 0.22) + (chosen ? 0.12 : 0) - dip[at] * 0.3;
+          const lift = 0.32 + (state.calm ? 0 : ring[at] * 0.22 + joy(step) * 0.3) + (chosen ? 0.12 : 0) - dip[at] * 0.3;
           put.rotation.set(0, 0, 0);
           put.position.set(stepX(step), y, lift);
           put.scale.set(1, stretch * (1 - 0.1 * (1 - 1 / stretch)), 1);
@@ -134,20 +145,23 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
           put.updateMatrix();
           lights.setMatrixAt(at, put.matrix);
           tint.copy(rowColor[row]);
-          if (on) tint.multiplyScalar(0.92 + ring[at] * 2.2 + (chosen ? 0.25 : 0));
+          if (on) tint.multiplyScalar(0.92 + ring[at] * 2.2 + joy(step) * 1.6 + (chosen ? 0.25 : 0));
           else tint.multiplyScalar(chosen ? 0.34 : 0.1).addScalar(0.035 + (here ? 0.05 : 0));
           lights.setColorAt(at, tint);
         }
       }
+      // Close to a whole bar, the steps still silent ask for a pad.
+      const few = state.pattern.covered < STEPS && state.pattern.covered >= STEPS - 6;
+      const ask = few ? (state.calm ? 0.45 : 0.3 + 0.3 * Math.sin(state.time * 5)) : 0;
       for (let step = 0; step < STEPS; step += 1) {
         const lit = state.pattern.stepCovered(step);
         const here = state.step === step ? 1 - state.phase : 0;
         put.position.set(stepX(step), -HEAD_ROOM * 0.48, 0.3);
-        put.scale.setScalar(1 + here * 0.35);
+        put.scale.setScalar(1 + (state.calm ? 0 : here * 0.35 + joy(step) * 0.7) + (lit ? 0 : ask * 0.5));
         put.updateMatrix();
         lamps.setMatrixAt(step, put.matrix);
-        const bright = lit ? 1.25 + here * 1.6 : 0.07 + here * 0.4;
-        lamps.setColorAt(step, tint.setRGB(bright, bright * 0.78, bright * 0.38));
+        const bright = lit ? 1.25 + here * 1.6 + joy(step) * 2 : 0.07 + here * 0.4;
+        lamps.setColorAt(step, lit ? tint.setRGB(bright, bright * 0.78, bright * 0.38) : tint.setRGB(bright + ask, bright + ask, bright + ask * 1.1));
       }
       blocks.instanceMatrix.needsUpdate = true;
       lights.instanceMatrix.needsUpdate = true;

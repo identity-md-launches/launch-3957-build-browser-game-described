@@ -9,6 +9,8 @@ import { footOf } from './pads';
 const WIDE = 38.6;
 const CROWN = 18.6;
 const FOCUS_Z = 4;
+/** The least height the whole instrument takes, sun to signs, with the pads undrawn. */
+const LEAST = 29.9;
 
 interface Box { left: number; top: number; right: number; bottom: number }
 
@@ -22,20 +24,34 @@ export class Stage {
   private middle = 4;
   private shift = new THREE.Vector2();
   private fresh = true;
+  private roof = 0;
+  private floor = Infinity;
   private leaning = 0;
 
   /** Jump to the next framing instead of gliding to it. */
-  snap(): void { this.fresh = true; }
+  snap(): void { this.fresh = true; this.roof = 0; this.floor = Infinity; }
 
   private room(layout: HudLayout, menu: boolean): Box {
     const w = layout.width, h = layout.height;
     if (!menu) {
       const pad = layout.shape === 'wide' ? 14 : 4;
-      return { left: layout.free.left + pad, top: layout.free.top + pad, right: layout.free.right - pad, bottom: layout.free.bottom - pad };
+      let { left, top, right, bottom } = layout.free;
+      const { actions, say, meters, pause } = layout;
+      if (layout.shape === 'short' && actions) {
+        // On its side a phone is short of height, not width: stand beside the action buttons, not over them.
+        const floor = Math.min(h - layout.inset.bottom, say ? say.top : h, meters ? meters.top : h);
+        const roof = Math.max(layout.inset.top, layout.objective ? layout.objective.bottom : 0, layout.counters ? layout.counters.bottom : 0, pause ? pause.bottom : 0);
+        const beside = Math.min((actions.left - layout.inset.left) / WIDE, (floor - roof) / LEAST);
+        if (beside > Math.min((right - left) / WIDE, (bottom - top) / LEAST)) { left = layout.inset.left; right = actions.left; top = roof; bottom = floor; }
+      }
+      // Lines of text come and go. Keep the least room there has been, so the pads do not move under the hand.
+      this.roof = Math.max(this.roof, top);
+      this.floor = Math.min(this.floor, bottom);
+      return { left: left + pad, top: this.roof + pad, right: right - pad, bottom: this.floor - pad };
     }
     // Behind the title and the end screen: beside the panel, or above it on an upright phone.
     if (layout.shape === 'upright') return { left: 8, top: layout.inset.top + 8, right: w - 8, bottom: Math.max(150, h * 0.27) };
-    const from = Math.min(w * 0.5, 600);
+    const from = Math.max(Math.min(w * 0.5, 600), Math.min(540, w * 0.6));
     return { left: from, top: h * 0.08, right: w - 16, bottom: h * 0.92 };
   }
 

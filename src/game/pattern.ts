@@ -25,6 +25,14 @@ export class Pattern {
     return false;
   }
 
+  /** The heads that sing nothing in this bar, by row. */
+  get resting(): number[] { return [0, 1, 2, 3].filter((row) => !this.sings(row)); }
+  sings(row: number): boolean { return this.cells.slice(row * STEPS, (row + 1) * STEPS).some((on) => on); }
+  /** Whether four steps in a row, one beat, are all filled. */
+  beatFilled(beat: number): boolean { return [0, 1, 2, 3].every((i) => this.stepCovered(beat * 4 + i)); }
+  /** The steps on which one head sings. */
+  hits(row: number): number[] { const out: number[] = []; for (let step = 0; step < STEPS; step += 1) if (this.has(row, step)) out.push(step); return out; }
+
   /** A whole bar: no step is silent and all four heads are in it. */
   get full(): boolean { return this.covered === STEPS && this.singing === ROWS; }
   /** Every pad of every head. */
@@ -53,11 +61,19 @@ export class Pattern {
     this.lit = 0; this.covered = 0; this.singing = 0;
     for (const on of this.cells) if (on) this.lit += 1;
     for (let step = 0; step < STEPS; step += 1) if (this.stepCovered(step)) this.covered += 1;
-    for (let row = 0; row < ROWS; row += 1) if (this.cells.slice(row * STEPS, (row + 1) * STEPS).some((on) => on)) this.singing += 1;
+    for (let row = 0; row < ROWS; row += 1) if (this.sings(row)) this.singing += 1;
   }
 }
 
-/** What a new run starts from: the bones of a beat, with the hi-hat and the bass left to the player. */
-export const FIRST_BEAT: readonly string[] = ['x.......x.x.....', '....x.......x...', '................', '................'];
+/** The bones of a beat to start a set from, and where the sun stands for it. */
+export interface Opening { readonly rows: readonly string[]; readonly day: number }
+/** Each new set opens on the next of these. None is whole, and each leaves two heads for the player to bring in. */
+export const OPENINGS: readonly Opening[] = [
+  { rows: ['x.......x.x.....', '....x.......x...', '................', '................'], day: 0.36 },
+  { rows: ['x...x...x...x...', '................', '..x...x...x...x.', '................'], day: 0.6 },
+  { rows: ['x.....x...x.....', '................', '................', 'x..x......x..x..'], day: 0.16 },
+  { rows: ['................', '....x..x.x..x...', '................', 'x.x...x.....x.x.'], day: 0.3 },
+  { rows: ['................', '....x.......x..x', 'x.xxx.x.x.xxx.x.', '................'], day: 0.8 },
+];
 /** What the heads mouth behind the title. */
 export const SHOW_BEAT: readonly string[] = ['x.....x.x.x.....', '....x.......x..x', 'x.x.x.x.x.x.x.x.', 'x..x..x.....x.x.'];

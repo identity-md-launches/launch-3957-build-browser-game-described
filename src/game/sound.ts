@@ -7,8 +7,11 @@ export interface Sound {
   /** Sing one head at a moment on the audio clock (0 for now). */
   hit(voice: number, time: number, strength: number): void;
   /** A pad pressed in or out, a sign, the sun taken hold of. */
-  tick(kind: 'on' | 'off' | 'grab' | 'wipe'): void;
-  burst(size: number): void;
+  tick(kind: 'on' | 'off' | 'grab' | 'wipe' | 'notch'): void;
+  /** A shell opens, in the voice of the head it belongs to. */
+  burst(voice: number, size: number): void;
+  /** Four steps in a row are filled; `quarter` is which four, 0 to 3. */
+  quarter(quarter: number): void;
   /** The bar has become whole. */
   whole(): void;
   bow(): void;
@@ -172,13 +175,23 @@ export function createSound(kit: Kit): Sound {
       if (kind === 'on') { tone(near, 'triangle', 720, 980, at, 0.07, 0.07); hiss(near, 'bandpass', 2600, 2600, 3, at, 0.03, 0.2); }
       else if (kind === 'off') { tone(near, 'triangle', 560, 360, at, 0.08, 0.06); hiss(near, 'bandpass', 1300, 1300, 3, at, 0.03, 0.16); }
       else if (kind === 'grab') tone(near, 'sine', 660, 990, at, 0.22, 0.06);
+      else if (kind === 'notch') hiss(near, 'bandpass', 3400, 3400, 6, at, 0.022, 0.2);
       else hiss(near, 'bandpass', 2200, 420, 1.4, at, 0.5, 0.35, 0.03);
     },
-    burst(size) {
+    burst(voice, size) {
       const at = ctx.currentTime + 0.003;
-      tone(near, 'sine', 110, 38, at, 0.5, 0.32 * size, 0.3);
-      hiss(near, 'lowpass', 1600, 240, 0.7, at, 0.6, 0.3 * size);
-      for (let i = 0; i < 9; i += 1) hiss(near, 'highpass', 4200, 5200, 1, at + 0.18 + Math.random() * 0.8, 0.02 + Math.random() * 0.03, 0.07 * size, 0.001);
+      const deep = voice === 0 ? 1.15 : voice === 3 ? 1 : voice === 1 ? 0.7 : 0.35;
+      tone(near, 'sine', voice === 3 ? 84 : 110, 38, at, voice === 3 ? 0.8 : 0.5, 0.26 * size * deep, 0.3);
+      hiss(near, 'lowpass', voice === 1 ? 2800 : 1600, 240, 0.7, at, 0.6, 0.24 * size * deep);
+      // Crackle: most of it from the hi-hat's shells.
+      const sparks = voice === 2 ? 10 : 3;
+      for (let i = 0; i < sparks; i += 1) hiss(near, 'highpass', 4200, 5200, 1, at + 0.18 + Math.random() * 0.8, 0.02 + Math.random() * 0.03, 0.07 * size, 0.001);
+    },
+    quarter(quarter) {
+      const at = ctx.currentTime + 0.01;
+      const root = [4, 4.8, 6, 8][quarter] || 4;
+      tone(near, 'triangle', BASS * root, BASS * root, at, 0.5, 0.07, 0.5, 0.006);
+      tone(near, 'triangle', BASS * root * 1.5, BASS * root * 1.5, at + 0.08, 0.7, 0.07, 0.7, 0.006);
     },
     whole() {
       const at = ctx.currentTime + 0.01;

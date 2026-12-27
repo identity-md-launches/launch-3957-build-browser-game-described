@@ -187,7 +187,7 @@ export function buildSky(kit: Kit, scene: THREE.Scene, glow: THREE.Texture): Sky
       fill.color.copy(high).lerp(low, 0.4);
       scene.environmentIntensity = mix(0.42, 0.14, state.night);
       burst.color.copy(state.flashColor);
-      burst.intensity = state.flash * 3.2;
+      burst.intensity = state.flash * 1.5;
     },
   };
 }
