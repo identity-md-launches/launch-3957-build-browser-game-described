@@ -25,6 +25,9 @@ export class Pattern {
     return false;
   }
 
+  /** The heads that sing on a step. */
+  voicesAt(step: number): number[] { return [0, 1, 2, 3].filter((row) => this.has(row, step)); }
+
   /** The heads that sing nothing in this bar, by row. */
   get resting(): number[] { return [0, 1, 2, 3].filter((row) => !this.sings(row)); }
   sings(row: number): boolean { return this.cells.slice(row * STEPS, (row + 1) * STEPS).some((on) => on); }
@@ -51,10 +54,11 @@ export class Pattern {
   /** One line of text, for the kit's store. */
   write(): string { return this.cells.map((on) => (on ? 'x' : '.')).join(''); }
 
+  /** Lays a line that write() made, a silent one included. False, and nothing changed, for anything else. */
   read(text: string): boolean {
     if (text.length !== ROWS * STEPS || !/^[x.]+$/.test(text)) return false;
     this.lay([0, 1, 2, 3].map((row) => text.slice(row * STEPS, (row + 1) * STEPS)));
-    return this.lit > 0;
+    return true;
   }
 
   private count(): void {

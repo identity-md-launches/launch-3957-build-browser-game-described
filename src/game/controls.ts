@@ -3,6 +3,7 @@
 // and Press acts on it: a pad turns on or off, a head sings, the sun is taken hold of, a sign is held down.
 import type { InputState } from '../platform/kit/types';
 import { clamp } from './noise';
+import type { Box } from './stage';
 import { ROWS, STEPS } from './voices';
 
 /** A thing on the screen: its middle and half its size, in pixels. */
@@ -37,6 +38,8 @@ export interface Hand {
 }
 
 export const HOLD_SECONDS = 0.7;
+/** How far the pointer's dot reaches from its middle, rim and all. */
+const DOT = 9;
 const NONE: Choice = { kind: 'none' };
 
 export class Controls {
@@ -59,11 +62,16 @@ export class Controls {
   /** The last thing chosen was hopped to, so the player is on the keys and a press can act at once. */
   private hopped = false;
   private travelled = 0;
+  /** A press came from a mouse that has only ever moved the pointer by dragging it. */
+  private dragged = false;
+
+  /** The browser has kept the mouse to itself, as far as can be told: the pointer is carried by dragging. */
+  get captive(): boolean { return this.dragged && !this.loose && !this.hopped; }
 
   reset(): void {
     this.choice = { kind: 'pad', row: 2, step: 0 };
     this.free = false; this.holding = false; this.held = 0; this.paint = null; this.painted = '';
-    this.pending = false; this.hopped = false; this.wait = 0; this.direction = ''; this.column = 0;
+    this.pending = false; this.hopped = false; this.dragged = false; this.wait = 0; this.direction = ''; this.column = 0;
   }
 
   spot(board: Board): Spot | null {
@@ -75,7 +83,7 @@ export class Controls {
     return null;
   }
 
-  update(dt: number, input: InputState, board: Board, width: number, height: number, hand: Hand): void {
+  update(dt: number, input: InputState, board: Board, width: number, reach: Box, hand: Hand): void {
     const down = input.held('primary');
     const struck = input.pressed('primary');
     // Until it is moved by hand the pointer rides on what is chosen, which shifts while the camera settles.
@@ -89,12 +97,17 @@ export class Controls {
     const moved = Math.abs(lookX) + Math.abs(lookY) > 0.00001;
     if (moved) {
       const perPixel = input.device === 'touch' ? 0.0048 : input.device === 'gamepad' ? 0.0024 * (1280 / Math.max(500, width)) : 0.0024;
-      this.x = clamp(this.x + lookX / perPixel, 2, width - 2);
-      this.y = clamp(this.y - lookY / perPixel, 2, height - 2);
+      this.x += lookX / perPixel;
+      this.y -= lookY / perPixel;
       this.travelled += (Math.abs(lookX) + Math.abs(lookY)) / perPixel;
       this.free = true;
       this.hopped = false;
       if (input.device === 'keyboard' && !down && !input.held('secondary')) this.loose = true;
+    }
+    // Everything there is to point at stands inside the reach; outside it are the kit's own pieces.
+    if (this.free) {
+      this.x = clamp(this.x, reach.left + DOT, reach.right - DOT);
+      this.y = clamp(this.y, reach.top + DOT, reach.bottom - DOT);
     }
 
     if (this.holding && this.choice.kind === 'sun') {
@@ -115,6 +128,7 @@ export class Controls {
     if (down && this.holding) this.keepHolding(dt, board, hand);
     if (!down) {
       if (this.pending && this.travelled < 5) this.press(board, hand);
+      if (this.pending) this.dragged = true;
       this.pending = false; this.holding = false; this.paint = null; this.painted = '';
       this.held = Math.max(0, this.held - dt * 4);
     }
@@ -168,7 +182,7 @@ export class Controls {
     return NONE;
   }
 
-  /** Arrow keys and the left stick: from pad to pad, up to the heads, up again to the sun, down to the signs. */
+  /** Arrow keys and the left stick: from pad to pad, up to the heads, up again to the sun, down to the sign. */
   private hop(dt: number, input: InputState, board: Board, hand: Hand): void {
     const mx = input.move.x, my = input.move.y;
     const strong = Math.max(Math.abs(mx), Math.abs(my));
@@ -207,15 +221,14 @@ export class Controls {
       if (dx !== 0) { const step = (c.step + dx + STEPS) % STEPS; this.column = step; return { kind: 'pad', row: c.row, step }; }
       this.column = c.step;
       if (direction === 'up') return c.row > 0 ? { kind: 'pad', row: c.row - 1, step: c.step } : { kind: 'head', index: Math.floor(c.step / 4) };
-      return c.row < ROWS - 1 ? { kind: 'pad', row: c.row + 1, step: c.step } : { kind: 'sign', index: c.step < 8 ? 0 : 1 };
+      return c.row < ROWS - 1 ? { kind: 'pad', row: c.row + 1, step: c.step } : { kind: 'sign', index: 0 };
     }
     if (c.kind === 'head') {
       if (dx !== 0) { const index = clamp(c.index + dx, 0, 3); this.column = index * 4 + 1; return { kind: 'head', index }; }
       return direction === 'up' ? { kind: 'sun' } : { kind: 'pad', row: 0, step: this.column };
     }
     if (c.kind === 'sign') {
-      if (dx !== 0) return { kind: 'sign', index: dx > 0 ? 1 : 0 };
-      return direction === 'up' ? { kind: 'pad', row: ROWS - 1, step: c.index === 0 ? Math.min(7, this.column) : Math.max(8, this.column) } : c;
+      return direction === 'up' ? { kind: 'pad', row: ROWS - 1, step: this.column } : c;
     }
     if (c.kind === 'sun') return direction === 'down' ? { kind: 'head', index: Math.floor(this.column / 4) } : c;
     return { kind: 'pad', row: 0, step: 0 };

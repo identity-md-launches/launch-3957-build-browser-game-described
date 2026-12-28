@@ -23,7 +23,8 @@ export interface SkyState {
   flash: number;
   flashColor: THREE.Color;
   camera: THREE.PerspectiveCamera;
-  time: number;
+  /** Reduced motion: the clouds, the stars and the sun's rays hold still. The sun itself still goes where it is put. */
+  calm: boolean;
 }
 
 export const SUN_Z = -30;
@@ -138,6 +139,8 @@ export function buildSky(kit: Kit, scene: THREE.Scene, glow: THREE.Texture): Sky
   const low = new THREE.Color(), high = new THREE.Color(), warm = new THREE.Color(), light = new THREE.Color();
   let glowNow = 0;
   let spin = 0;
+  /** Seconds of drift in the clouds and the stars. */
+  let drift = 0;
 
   return {
     sun: sunGroup.position,
@@ -152,7 +155,8 @@ export function buildSky(kit: Kit, scene: THREE.Scene, glow: THREE.Texture): Sky
       light.copy(HOURS[i].light).lerp(HOURS[i + 1].light, t).lerp(MOON, state.night);
       uniforms.uLow.value.copy(low); uniforms.uHigh.value.copy(high); uniforms.uWarm.value.copy(warm);
       uniforms.uNight.value = state.night;
-      uniforms.uTime.value = state.time;
+      if (!state.calm) { drift += dt; spin += dt * (0.12 + state.beat * 0.5); }
+      uniforms.uTime.value = drift;
       fog.color.copy(low);
 
       // The backdrop always covers the view, whatever its shape.
@@ -168,7 +172,6 @@ export function buildSky(kit: Kit, scene: THREE.Scene, glow: THREE.Texture): Sky
       uniforms.uSun.value.set(eye.position.x + (sunGroup.position.x - eye.position.x) * scale, eye.position.y + (sunGroup.position.y - eye.position.y) * scale);
 
       glowNow += (state.held - glowNow) * Math.min(1, dt * 12);
-      spin += dt * (0.12 + state.beat * 0.5);
       sunColor.copy(warm).lerp(WHITE, 0.12).multiplyScalar(mix(1.75, 1.15, state.night) + glowNow * 0.8);
       discMaterial.color.copy(sunColor);
       haloMaterial.color.copy(warm);

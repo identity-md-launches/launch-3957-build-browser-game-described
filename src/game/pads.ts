@@ -1,5 +1,5 @@
 // The terrace at the foot of the mountain: 64 stone pads, a badge at the head of each row, a lamp over
-// each step, the light that runs along with the loop, and two park signs underneath.
+// each step, the light that runs along with the loop, and a park sign underneath.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Kit } from '../platform/kit/types';
@@ -20,12 +20,14 @@ export const footOf = (stretch: number): { y: number; z: number } => {
   return { y: TOP.y - length * Math.cos(SLOPE), z: TOP.z + length * Math.sin(SLOPE) };
 };
 const stepX = (step: number): number => (step - 7.5) * 1.95 + 1.05 + (Math.floor(step / 4) - 1.5) * 0.22;
-export const SIGNS = [{ words: 'Clear pads', x: -11.6 }, { words: 'Take a bow', x: 11.9 }] as const;
+export const SIGNS = [{ words: 'Clear pads', x: 0 }] as const;
 
 export interface PadsState {
   pattern: Pattern;
   /** The step being heard, -1 for none, and how far through it the loop is. */
   step: number;
+  /** The heads singing on that step. */
+  voices: readonly number[];
   phase: number;
   stretch: number;
   chosenRow: number;
@@ -120,7 +122,7 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
       for (let step = 0; step < STEPS; step += 1) cheer[step] = Math.min(9, cheer[step] + dt);
       for (let row = 0; row < ROWS; row += 1) {
         const y = rowY(row);
-        const singing = state.step >= 0 && state.pattern.has(row, state.step) ? 1 - state.phase : 0;
+        const singing = state.step >= 0 && state.voices.includes(row) ? 1 - state.phase : 0;
         badges[row].position.set(-16.55, y, 0.35);
         badges[row].scale.set(1, stretch, 1);
         badges[row].material.emissiveIntensity = 0.05 + singing * 0.3;
@@ -129,7 +131,7 @@ export function buildPads(kit: Kit, scene: THREE.Scene, rock: Surface, glow: THR
           const on = state.pattern.has(row, step);
           const here = state.step === step;
           dip[at] = Math.max(0, dip[at] - dt * 6);
-          if (here && on) ring[at] = 1 - state.phase * 0.4; else ring[at] = Math.max(0, ring[at] - dt * 6);
+          if (here && on && state.voices.includes(row)) ring[at] = 1 - state.phase * 0.4; else ring[at] = Math.max(0, ring[at] - dt * 6);
           const chosen = state.chosenRow === row && state.chosenStep === step;
           const lift = 0.32 + (state.calm ? 0 : ring[at] * 0.22 + joy(step) * 0.3) + (chosen ? 0.12 : 0) - dip[at] * 0.3;
           put.rotation.set(0, 0, 0);

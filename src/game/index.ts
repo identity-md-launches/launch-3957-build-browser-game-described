@@ -3,8 +3,8 @@
 // Four stone heads, one sound each. A loop of 16 steps runs across the pads at the foot of the mountain;
 // the player lights pads, sings heads by hand and slides the sun across the sky for the tempo. When no
 // step of the bar is silent and all four heads are in it, the sky goes dark and fireworks go up behind
-// them, bar after bar, for as long as it holds. Nothing can be lost and nothing runs out: a set ends only
-// when the player holds down the sign that says Take a bow.
+// them, bar after bar, for as long as it holds. Nothing can be lost, nothing is scored and nothing ends: the
+// loop plays until the player pauses it or quits to the title.
 //
 // The show is the beat itself: every shell belongs to a head, goes up behind it and bursts on a step that
 // head sings, and there are more of them the longer the bar stays whole.
@@ -68,8 +68,6 @@ function setup(kit: Kit): Game {
   let night = 0;
   let clock = 0;
   let playing = false;
-  let bowed = false;
-  let afterBow = 0;
   let progress = 0;
   let bars = 0;
   let wholeBars = 0;
@@ -138,7 +136,7 @@ function setup(kit: Kit): Game {
   const shell = (voice: number, wait: number, rise: number, size: number): void => {
     fireworks.launch(HEAD_X[voice] * 1.12 + (Math.random() - 0.5) * 5, 14.6 + stage.lift * 0.6 + Math.random() * 3, wait, rise, voice, size);
   };
-  /** One from behind each head, close together: the bar has just become whole, or takes its bow. */
+  /** One from behind each head, close together: the bar has just become whole. */
   const salute = (): void => {
     const beat = transport.stepSeconds * 4;
     for (let voice = 0; voice < ROWS; voice += 1) shell(voice, voice * beat * 0.25, Math.max(0.35, beat * 0.8), 1.2);
@@ -192,28 +190,6 @@ function setup(kit: Kit): Game {
     kit.store.set('day', Math.round(day * 1000) / 1000);
   };
 
-  const bow = (): void => {
-    if (bowed) return;
-    bowed = true;
-    afterBow = 0;
-    save();
-    sound.bow();
-    heads.bow();
-    if (pattern.full) salute();
-    kit.end({
-      won: true,
-      title: wholeBars > 0 ? 'The mountain takes a bow' : 'The mountain rests',
-      reason: wholeBars > 0 ? 'Four stone heads, one whole bar, and a sky full of fireworks.' : 'Your mix is kept. Pick Last mix on the title to carry on with it.',
-      results: [
-        { label: 'Whole bars', value: String(wholeBars) },
-        { label: 'Bars played', value: String(bars) },
-        { label: 'Pads lit', value: `${pattern.lit} of ${ROWS * STEPS}` },
-        { label: 'Tempo', value: `${transport.bpm} BPM` },
-        { label: 'Sung by hand', value: String(sungByHand) },
-      ],
-    });
-  };
-
   const hand: Hand = {
     pad(row, step, on) {
       if (!pattern.set(row, step, on)) return;
@@ -245,7 +221,7 @@ function setup(kit: Kit): Game {
       guide.did('sun');
     },
     sign(index) {
-      if (index === 1) { bow(); return; }
+      if (index !== 0) return;
       sound.tick('wipe');
       guide.did('pad');
       if (pattern.lit === 0) { kit.hud.say('All pads are off. Start again anywhere.', 3); return; }
@@ -257,12 +233,13 @@ function setup(kit: Kit): Game {
     },
   };
 
-  const schedule = (step: number, time: number): void => {
-    if (!audible) return;
-    const running = kit.audio.ctx.state === 'running';
-    for (let row = 0; row < ROWS; row += 1) if (running && pattern.has(row, step)) sound.hit(row, time, step % 4 === 0 ? 1 : 0.86);
+  /** Settle who sings on a step. The sound is queued now and the mouths open to the same list when it is heard. */
+  const schedule = (step: number, time: number): readonly number[] => {
+    const voices = pattern.voicesAt(step);
+    if (audible && kit.audio.ctx.state === 'running') for (const row of voices) sound.hit(row, time, step % 4 === 0 ? 1 : 0.86);
+    return voices;
   };
-  const heard = (step: number): void => {
+  const heard = (step: number, voices: readonly number[]): void => {
     if (step === 0) {
       if (playing && hitsThisBar > 0) bars += 1;
       hitsThisBar = 0;
@@ -275,9 +252,9 @@ function setup(kit: Kit): Game {
         }
       }
       begunWhole = pattern.full;
-      if (pattern.full && (playing || bowed)) show();
+      if (pattern.full && playing) show();
     }
-    for (let row = 0; row < ROWS; row += 1) if (pattern.has(row, step)) { sing(row, 1); hitsThisBar += 1; }
+    for (const row of voices) { sing(row, 1); hitsThisBar += 1; }
   };
 
   let layoutWas: HudLayout | null = null;
@@ -292,7 +269,7 @@ function setup(kit: Kit): Game {
     transport.bpm = tempo(day);
     transport.update(dt, kit.audio.ctx.currentTime, kit.audio.ctx.state === 'running', schedule, heard);
 
-    night += ((pattern.full && (playing || bowed) ? 1 : 0) - night) * (1 - Math.exp(-dt * 1.6));
+    night += ((pattern.full && playing ? 1 : 0) - night) * (1 - Math.exp(-dt * 1.6));
     // The sun is drawn far behind the mountain, on the line from the eye through its place in the sky.
     const place = sunAt(day, stage.lift);
     const reach = (camera.position.z - SUN_Z) / camera.position.z;
@@ -301,7 +278,7 @@ function setup(kit: Kit): Game {
     const step = transport.step;
     const beat = step >= 0 && step % 4 === 0 ? 1 - transport.phase : 0;
     fireworks.update(dt, kit.reducedMotion);
-    sky.update(dt, { day, night, held: !menu && c.kind === 'sun' ? 1 : 0, beat: kit.reducedMotion ? 0 : beat, flash: fireworks.flash, flashColor: fireworks.flashColor, camera, time: clock });
+    sky.update(dt, { day, night, held: !menu && c.kind === 'sun' ? 1 : 0, beat: kit.reducedMotion ? 0 : beat, flash: fireworks.flash, flashColor: fireworks.flashColor, camera, calm: kit.reducedMotion });
     const foot = footOf(stage.stretch);
     mountain.setFoot(foot.y, foot.z);
     for (let i = 0; i < 4; i += 1) mouth[i] = Math.max(0, mouth[i] - dt * 4);
@@ -311,7 +288,7 @@ function setup(kit: Kit): Game {
     const sway = step >= 0 ? Math.sin(((step + transport.phase) / 4) * Math.PI) * night : 0;
     heads.update(dt, clock, !menu && c.kind === 'head' ? c.index : -1, night, kit.reducedMotion, sway);
     pads.update(dt, {
-      pattern, step, phase: transport.phase, stretch: stage.stretch, calm: kit.reducedMotion, time: clock,
+      pattern, step, voices: transport.voices, phase: transport.phase, stretch: stage.stretch, calm: kit.reducedMotion, time: clock,
       chosenRow: !menu && c.kind === 'pad' ? c.row : -1, chosenStep: !menu && c.kind === 'pad' ? c.step : -1, chosenSign: !menu && c.kind === 'sign' ? c.index : -1,
     });
     sound.update(dt, pattern.fraction, night);
@@ -321,7 +298,7 @@ function setup(kit: Kit): Game {
   // ---- drawing, with a soft glow on everything bright ----------------------
   let composer: EffectComposer | null = null;
   const sized = new THREE.Vector2();
-  let composedAt = '';
+  const composed = new THREE.Vector2();
   const render = (renderer: THREE.WebGLRenderer): void => {
     if (kit.quality === 'low') { renderer.render(scene, camera); return; }
     renderer.getDrawingBufferSize(sized);
@@ -332,8 +309,13 @@ function setup(kit: Kit): Game {
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(sized.x / 2, sized.y / 2), 0.42, 0.6, 1.0));
       composer.addPass(new OutputPass());
     }
-    const size = `${sized.x}x${sized.y}`;
-    if (size !== composedAt) { composedAt = size; composer.setSize(sized.x, sized.y); }
+    // The composer's own setSize multiplies by the pixel ratio, which the drawing buffer already includes.
+    if (!composed.equals(sized)) {
+      composed.copy(sized);
+      composer.renderTarget1.setSize(sized.x, sized.y);
+      composer.renderTarget2.setSize(sized.x, sized.y);
+      for (const pass of composer.passes) pass.setSize(sized.x, sized.y);
+    }
     composer.render();
   };
 
@@ -351,7 +333,7 @@ function setup(kit: Kit): Game {
       let words = '';
       if (options.begin === 'last' && typeof kept === 'string' && pattern.read(kept)) {
         if (typeof keptDay === 'number' && Number.isFinite(keptDay)) day = clamp(keptDay, 0, 1);
-        words = 'Your last mix, as you left it.';
+        words = pattern.lit > 0 ? 'Your last mix, as you left it.' : 'Your last mix, with every pad off.';
       } else if (options.begin === 'bare') { pattern.clear(); day = OPENINGS[0].day; }
       else {
         // A different beat to finish each time.
@@ -362,7 +344,7 @@ function setup(kit: Kit): Game {
         day = OPENINGS[which].day;
         if (options.begin === 'last') words = 'No mix is saved yet, so here is a beat to finish.';
       }
-      playing = true; bowed = false; audible = true;
+      playing = true; audible = true;
       night = 0; bars = 0; wholeBars = 0; sungByHand = 0; hitsThisBar = 0; edits = 0; streak = 0; saveIn = 0;
       takeStock();
       begunWhole = false;
@@ -382,12 +364,11 @@ function setup(kit: Kit): Game {
       playing = true;
       const layout = animate(dt, false);
       lookOver(layout);
-      controls.update(dt, input, board, layout.width, layout.height, hand);
-      if (bowed) { playing = false; return; }
+      controls.update(dt, input, board, layout.width, stage.reach, hand);
       VOICES.forEach((voice, i) => { if (input.pressed(voice.action)) hand.head(i); });
       if (wait > 0) wait -= dt;
       else {
-        const hint = guide.next(dt, input.device, edits, pattern);
+        const hint = guide.next(dt, input.device, controls.captive, edits, pattern);
         if (hint) kit.hud.say(hint, 6);
       }
       if (saveIn > 0) { saveIn -= dt; if (saveIn <= 0) save(); }
@@ -399,25 +380,16 @@ function setup(kit: Kit): Game {
     },
     idle(dt: number) {
       if (saveIn > 0) save();
-      // After a bow the mix plays on under the end screen and dies away; behind the title the heads only mouth it.
-      if (playing || (bowed && afterBow === 0)) {
-        if (playing) audible = false;
-        playing = false;
-        sound.level(bowed ? 0.4 : 0, bowed ? 0.6 : 0.3);
-      }
-      if (bowed) {
-        const was = afterBow;
-        afterBow += dt;
-        if (was < 9 && afterBow >= 9) sound.level(0, 5);
-        if (was < 16 && afterBow >= 16) audible = false;
-      }
+      // Behind the title the heads only mouth the mix.
+      if (playing) { playing = false; audible = false; sound.level(0, 0.3); }
       animate(dt, true);
       clearOverlay(kit.hud.canvas);
     },
     resize() { stage.snap(); },
     snapshot() {
       return {
-        score: wholeBars,
+        // The kit asks for a score; this is an instrument, so there is none.
+        score: 0,
         progress: clamp(progress, 0, 1),
         health: 1,
         stats: { tempo: transport.bpm, padsLit: pattern.lit, stepsFilled: pattern.covered, headsSinging: pattern.singing, barsPlayed: bars, wholeBars, streak, sungByHand, step: transport.step },

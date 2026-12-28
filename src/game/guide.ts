@@ -43,8 +43,9 @@ export class Guide {
   private reminded = 0;
   private slid = false;
   private sung = false;
+  private carried = false;
 
-  reset(): void { this.given = 0; this.quiet = 0; this.reminded = 0; this.slid = false; this.sung = false; }
+  reset(): void { this.given = 0; this.quiet = 0; this.reminded = 0; this.slid = false; this.sung = false; this.carried = false; }
   did(what: 'pad' | 'sun' | 'head'): void {
     this.quiet = 0;
     if (what === 'sun') this.slid = true;
@@ -52,23 +53,25 @@ export class Guide {
   }
 
   /** The hint to give now, or nothing. */
-  next(dt: number, device: Device, edits: number, pattern: Pattern): string {
+  next(dt: number, device: Device, captive: boolean, edits: number, pattern: Pattern): string {
     this.quiet += dt;
-    if (this.given === 0) { this.given = 1; return pads(device); }
+    if (this.given === 0) { this.given = 1; return pads(device, captive); }
+    if (captive && !this.carried) { this.carried = true; return pads(device, captive); }
     if (this.given === 1 && edits >= 3) { this.given = 2; if (!this.slid) return sun(device); }
     if (this.given === 2 && edits >= 7) { this.given = 3; if (!this.sung) return heads(device); }
     if (this.quiet > 24 && this.reminded < 3 && !pattern.full) {
       this.quiet = 0;
       this.reminded += 1;
-      return this.reminded === 1 ? pads(device) : this.reminded === 2 ? sun(device) : heads(device);
+      return this.reminded === 1 ? pads(device, captive) : this.reminded === 2 ? sun(device) : heads(device);
     }
     return '';
   }
 }
 
-function pads(device: Device): string {
+function pads(device: Device, captive: boolean): string {
   if (device === 'touch') return 'Drag on the right to point at a pad, then tap Press.';
   if (device === 'gamepad') return 'Point at a pad and pull the right trigger to light it.';
+  if (captive) return 'Hold the mouse button and drag the pointer to a pad. Let go, then click.';
   return 'Click a pad to light it. Hold and drag to light a row.';
 }
 function sun(device: Device): string {

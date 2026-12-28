@@ -118,10 +118,12 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
   const words = onSun ? `Slow  ${state.bpm} BPM  Fast` : `${state.bpm} BPM`;
   const w = ctx.measureText(words).width + 18;
   const h = size + 10;
-  // Beside the sun, on the side with room, so it never lies on the path.
+  // Beside the sun, on the side with room, so it does not lie on the path; over it on a view too narrow for either.
   const right = sun.x + sun.w * 1.9 + 6;
-  const x = right + w < free.right - 4 ? right : sun.x - sun.w * 1.9 - 6 - w;
-  const y = clamp(sun.y - h / 2, free.top + 2, free.bottom - h);
+  const left = sun.x - sun.w * 1.9 - 6 - w;
+  const over = right + w > free.right - 4 && left < free.left + 4;
+  const x = over ? clamp(sun.x - w / 2, free.left + 4, free.right - w - 4) : right + w <= free.right - 4 ? right : left;
+  const y = clamp(over ? sun.y - sun.w * 1.75 - 8 - h : sun.y - h / 2, free.top + 2, free.bottom - h);
   ctx.fillStyle = 'rgba(24, 18, 22, 0.8)';
   pill(ctx, x, y, w, h, h / 2);
   ctx.fill();
@@ -159,15 +161,15 @@ export function drawOverlay(canvas: HTMLCanvasElement, state: OverlayState): voi
         ctx.fillStyle = 'rgba(253, 243, 223, 0.9)';
         ctx.fillRect(spot.x - spot.w, spot.y + spot.h - 4, spot.w * 2 * controls.held, 4);
       } else {
-        const note = state.device === 'touch' ? 'Hold Press' : state.device === 'gamepad' ? 'Hold right trigger' : 'Hold click or F';
+        const note = state.device === 'touch' ? 'Hold Press' : state.device === 'gamepad' ? 'Hold RT' : 'Hold click or F';
         ctx.font = `700 ${size}px ${FACE}`;
         const nw = ctx.measureText(note).width + 14;
-        const inward = spot.x < (free.left + free.right) / 2 ? spot.x + spot.w + 8 : spot.x - spot.w - 8 - nw;
+        const beside = Math.min(spot.x + spot.w + 8, free.right - nw - 4);
         ctx.fillStyle = 'rgba(24, 18, 22, 0.86)';
-        pill(ctx, inward, spot.y - size / 2 - 4, nw, size + 8, 6);
+        pill(ctx, beside, spot.y - size / 2 - 4, nw, size + 8, 6);
         ctx.fill();
         ctx.fillStyle = INK;
-        ctx.fillText(note, inward + 7, spot.y + 0.5);
+        ctx.fillText(note, beside + 7, spot.y + 0.5);
       }
     }
   }

@@ -14,7 +14,6 @@ export interface Sound {
   quarter(quarter: number): void;
   /** The bar has become whole. */
   whole(): void;
-  bow(): void;
   update(dt: number, fill: number, night: number): void;
   /** How loud the loop is, 0 to 1. The menus let it fade away. */
   level(value: number, seconds: number): void;
@@ -196,10 +195,6 @@ export function createSound(kit: Kit): Sound {
     whole() {
       const at = ctx.currentTime + 0.01;
       [4, 6, 8, 9.6, 12, 16].forEach((ratio, i) => tone(near, 'triangle', BASS * ratio, BASS * ratio, at + i * 0.07, 1.6, 0.075, 1.6, 0.01));
-    },
-    bow() {
-      const at = ctx.currentTime + 0.01;
-      [16, 12, 9.6, 8, 6, 4].forEach((ratio, i) => tone(near, 'triangle', BASS * ratio, BASS * ratio, at + i * 0.16, 2, 0.08, 2, 0.01));
     },
     update(dt, fill, night) {
       clock += dt;
